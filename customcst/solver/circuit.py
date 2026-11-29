@@ -147,7 +147,8 @@ def read_touchstone(path):
     """
     (frequencies Hz (F,), S (F, n, n), reference R) of a Touchstone v1 file
     .sNp: the option line `# <unit> S <RI|MA|DB> R <r>` (defaults GHz S MA
-    R 50), 2-port order S11 S21 S12 S22, others row by row.
+    R 50), 2-port order S11 S21 S12 S22, others row by row. A 2-port's noise
+    parameters (the block where the frequency starts over) are skipped.
     """
     match = re.search(r"\.s(\d+)p$", path.lower())
     if not match:
@@ -156,7 +157,8 @@ def read_touchstone(path):
     if n < 1:
         raise CircuitError(f"{os.path.basename(path)}: no ports")
     unit, fmt, r_ref = 1e9, "ma", 50.0
-    numbers = []
+    per = 1 + 2 * n * n
+    numbers, last_f = [], None
     try:
         with open(path, encoding="utf-8", errors="replace") as f:
             for line in f:
@@ -181,13 +183,17 @@ def read_touchstone(path):
                             raise CircuitError(f"{os.path.basename(path)}: only S parameters are read, got {w!r}")
                         i += 1
                     continue
-                numbers += [float(v) for v in line.split()]
+                values = [float(v) for v in line.split()]
+                if len(numbers) % per == 0:             # a new frequency point starts on this line
+                    if last_f is not None and values[0] <= last_f:
+                        break                           # v1: the noise parameters follow (frequency starts over)
+                    last_f = values[0]
+                numbers += values
     except OSError as error:
         raise CircuitError(f"cannot read {path}: {error}") from None
     except ValueError as error:
         raise CircuitError(f"{os.path.basename(path)}: {error}") from None
 
-    per = 1 + 2 * n * n
     if not numbers or len(numbers) % per:
         raise CircuitError(f"{os.path.basename(path)}: {len(numbers)} numbers, not a multiple of {per} "
                            f"({n} ports)")

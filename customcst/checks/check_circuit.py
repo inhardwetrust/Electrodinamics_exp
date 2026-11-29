@@ -187,6 +187,16 @@ def two_ports(folder):
     check("a file narrower than the run: NaN outside, noted", np.isnan(out.s[0, 0][~keep]).all()
           and np.isfinite(out.s[0, 0][keep]).all() and "outside a file's band" in note, note)
 
+    # a 2-port file with noise parameters after the S block (v1: the frequency starts over): skipped
+    path = os.path.join(folder, "noise.s2p")
+    with open(os.path.join(folder, "sw_DB.s2p"), encoding="utf-8") as f:
+        text = f.read() + "! noise parameters\n" + "".join(f"{x / 1e6:.10g} 0.6 0.3 120 0.2\n" for x in F[:7])
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(text)
+    fn, sn, _ = read_touchstone(path)
+    f0, s0, _ = read_touchstone(os.path.join(folder, "sw_DB.s2p"))
+    check("a 2-port file with noise parameters: the noise block skipped", close(fn, f0, 1e-3) and close(sn, s0, 1e-12))
+
     # 3-port file read back
     from solver.vna import write_touchstone
     s3 = {(j, k): (j + 1) * 0.1 + 1j * (k + 1) * 0.01 + 0 * F for j in range(3) for k in range(3)}

@@ -38,8 +38,9 @@ import numpy as np
 from PySide6.QtCore import QEvent, Qt, Signal
 from PySide6.QtGui import QFont
 from PySide6.QtWidgets import (
-    QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog, QHBoxLayout, QLabel, QMessageBox,
-    QFrame, QPushButton, QScrollArea, QSlider, QSplitter, QStackedWidget, QVBoxLayout, QWidget,
+    QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog, QGridLayout, QHBoxLayout, QLabel, QMenu, QMessageBox,
+    QFrame, QPushButton, QScrollArea, QSlider, QSplitter, QStackedWidget, QToolButton, QVBoxLayout, QWidget,
+    QWidgetAction,
 )
 
 from project.settings import C0
@@ -223,18 +224,40 @@ class ResultsPanel(QWidget):
             self.info.setText("")
         self._redraw()
 
+    TRACE_ROW_MAX = 4                   # more ports: the trace boxes go into a drop-down grid
+
     def _rebuild_trace_boxes(self, n):
         while self.trace_row.count():
             widget = self.trace_row.takeAt(0).widget()
             if widget is not None:
                 widget.deleteLater()
         self._trace_boxes = {}
+        grid = None
+        if n > self.TRACE_ROW_MAX:
+            # many ports: n² boxes in one row made the window thousands of pixels wide
+            # (a 10-port run: 7364 px); they go into a drop-down grid instead
+            button = QToolButton()
+            button.setText(f"S ({n}×{n}) ▾")
+            button.setToolTip("Pick the traces: row = receiving port, column = excited port")
+            button.setPopupMode(QToolButton.InstantPopup)
+            menu = QMenu(button)
+            holder = QWidget(menu)
+            grid = QGridLayout(holder)
+            grid.setSpacing(4)
+            action = QWidgetAction(menu)
+            action.setDefaultWidget(holder)
+            menu.addAction(action)
+            button.setMenu(menu)
+            self.trace_row.addWidget(button)
         for j in range(n):
             for k in range(n):
                 box = QCheckBox(f"S{j + 1}{k + 1}")
                 box.setChecked(k == 0)       # column 1: S11, S21 (TX on port 1)
                 box.toggled.connect(lambda _: self._redraw())
-                self.trace_row.addWidget(box)
+                if grid is None:
+                    self.trace_row.addWidget(box)
+                else:
+                    grid.addWidget(box, j, k)
                 self._trace_boxes[j, k] = box
         self._ports = n
 
